@@ -8,11 +8,13 @@ Point an agent (or yourself) at any server running Docker behind a Caddy reverse
 proxy, follow [`AGENT.md`](AGENT.md), and come out the other side with request
 monitoring, container health checks, and scheduled reporting in place.
 
-The toolkit is deliberately **Docker- and Caddy-oriented**. It assumes:
+The toolkit is deliberately **Caddy-oriented**. It assumes:
 
-- Docker is the container runtime (`docker ps`, `docker exec`, … are available).
-- A **Caddy** container is the reverse proxy, with its `Caddyfile` reachable
-  (typically a bind mount from the host).
+- **Caddy** is the reverse proxy, either as a Docker container (its `Caddyfile`
+  bind-mounted from the host) or as a native process on the host (the author's
+  Mac mini runs it natively since 2026-11-28 — Docker Desktop hides client IPs,
+  which defeats per-IP rate limiting; see `AGENT.md`, Step 2).
+- Where Caddy is a container, Docker is usable (`docker ps`, `docker exec`, …).
 
 ## Harah — the housekeeper (2026-10-25)
 
@@ -38,7 +40,8 @@ the `— Harah` signature.
 
 ## Tools
 
-- **`tools/caddy-traffic.py`** — reads Caddy's JSON access log and reports request
+- **`tools/caddy-traffic.py`** — reads Caddy's JSON access log (a host file for a
+  native Caddy, or through `docker exec` for a container) and reports request
   volume, throughput, status-code mix, per-site breakdown, top client IPs, and
   rate-limit (429) activity over a rolling window. `--watch` to loop, `--json`
   for machine output.

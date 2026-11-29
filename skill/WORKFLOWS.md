@@ -1,16 +1,20 @@
 # Standard workflows (on-demand — read when actually doing the task)
 
 ### Change the Caddy config
+Caddy is a native LaunchAgent (`com.lxrbckl.caddy`, since 2026-11-28; SERVER.md
+*Caddy runs natively*), so the apply is a hot reload, not a container recreate:
 ```sh
 cp ~/caddyfile ~/caddyfile.bak.$(date +%F)
-# edit, then validate against the CUSTOM image (it has the rate-limit plugin):
-docker run --rm -v ~/caddyfile:/etc/caddy/Caddyfile:ro caddy-ratelimit:latest \
-  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-docker compose -f ~/docker-bare-run/caddy/docker-compose.yml up -d --force-recreate
+# edit, then validate with the native binary (it has the rate-limit plugin):
+~/.caddy/bin/caddy validate --config ~/caddyfile --adapter caddyfile
+~/.caddy/bin/caddy reload   --config ~/caddyfile --adapter caddyfile   # admin API 127.0.0.1:2019
+tail -n 5 ~/.caddy/caddy.log                                            # no error after the reload
 ```
-Caddy runs a **custom image** (`caddy-ratelimit:latest`, stock Caddy +
-`caddy-ratelimit` compiled via xcaddy, see `~/docker-bare-run/caddy/Dockerfile`).
-If it's ever missing, rebuild before composing or the container won't start.
+Upstreams are `127.0.0.1:<port>`, not `host.docker.internal`. **Never `docker
+exec caddy …`**: that container is the stopped rollback, not the running proxy.
+If the reload is refused, fix the file and reload again; `launchctl kickstart -k
+gui/$(id -u)/com.lxrbckl.caddy` restarts the process (a brief blip) and is the
+last resort, on Alex's word.
 
 ### Add a subdomain
 Add the site block → `import accesslog` and `import security` inside it → **if
@@ -37,8 +41,10 @@ Eight events a minute per client is the house setting (Vaultwarden and Immich
 run it); a real user never hits it, a dictionary run gets 429 after the eighth
 try. Prove it after the apply: nine bad logins from one machine in under a
 minute, the ninth answers 429. `{remote_host}` is the real client only because
-Caddy terminates TLS itself; behind another proxy it would be that proxy's
-address, so re-check the key if the topology ever changes.
+Caddy terminates TLS itself **and runs natively on the host** (as a Docker
+Desktop container, until 2026-11-28, every client arrived as the bridge gateway
+and each zone was one bucket for the whole internet); behind another proxy it
+would be that proxy's address, so re-check the key if the topology ever changes.
 
 ### Audit login rate limits
 ```sh
@@ -52,9 +58,15 @@ and apply on his word, one site per validated apply. A site marked `unknown`
 needs a look at the app before it can be called safe.
 
 ### Investigate traffic or a suspected attack
-`tools/caddy-traffic.py -n 60` for a window summary. To attribute by source, parse `/data/access.log` inside
-the caddy container. Remember the IP-masking gotcha (SKILL.md) before
-concluding anything about "attackers".
+`tools/caddy-traffic.py -n 60` for a window summary (it reads
+`~/.caddy/access.log` directly; rolled files sit beside it). To attribute by
+source, read the same file:
+```sh
+grep -o '"remote_ip":"[^"]*"' ~/.caddy/access.log | sort | uniq -c | sort -rn | head
+```
+Since 2026-11-28 those addresses are the real clients (SERVER.md, the IP-masking
+gotcha). Entries from before that date, in the old `caddy_data` volume, all show
+the Docker bridge gateway and cannot be attributed to anyone.
 
 ### Back up a database
 By hand, per Postgres container, into `~/servermanager-backups/` (the command

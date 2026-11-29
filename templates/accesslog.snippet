@@ -5,8 +5,11 @@
 # 2. Add `import accesslog` as the first line inside every site block you want
 #    monitored.
 #
-# All sites share one JSON log at /data/access.log (inside the caddy_data
-# volume). Rolls at 50MiB, keeps 5 files. Consumed by tools/caddy-traffic.py.
+# All sites share one JSON log. Rolls at 50MiB, keeps 5 files. Consumed by
+# tools/caddy-traffic.py. The path depends on how Caddy runs:
+#   container → /data/access.log (inside the caddy_data volume), as below;
+#   native    → a host path, e.g. /Users/<you>/.caddy/access.log — edit the
+#               `output file` line and point CADDY_LOGFILE (config.env) at it.
 
 (accesslog) {
 	log {

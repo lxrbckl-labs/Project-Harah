@@ -18,6 +18,10 @@ NOT the global options block (`{ ... }`) and NOT a snippet definition
 (`(name) { ... }`). A block counts as covered if it contains `import accesslog`
 or a `log` directive of its own.
 
+After --fix the tool prints the validate + apply commands for this host's layout:
+native Caddy (CADDY_BIN, or ~/.caddy/bin/caddy if present → validate, then reload)
+or container Caddy (validate with the running image, then force-recreate).
+
 Exit codes: 0 = all covered (or --fix succeeded), 1 = gaps found (check mode),
 2 = usage/IO error.
 """
@@ -169,10 +173,31 @@ def main():
     for b in gaps:
         print(f"    + {b['header']}")
     print(f"Backup: {backup}")
-    print("\nNext: validate, then apply with a force-recreate (NOT `caddy reload`):")
-    print("  docker run --rm -v <caddyfile>:/etc/caddy/Caddyfile:ro <caddy-image> \\")
-    print("    caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile")
-    print("  docker compose -f <caddy-compose-dir>/docker-compose.yml up -d --force-recreate")
+    print_apply_advice(args.caddyfile)
+
+
+def native_caddy_bin():
+    """The native Caddy binary, if this host runs one: $CADDY_BIN, else ~/.caddy/bin/caddy."""
+    cand = os.environ.get("CADDY_BIN") or os.path.expanduser("~/.caddy/bin/caddy")
+    cand = os.path.expanduser(cand)
+    return cand if os.access(cand, os.X_OK) else None
+
+
+def print_apply_advice(caddyfile):
+    caddy_bin = native_caddy_bin()
+    print("\nNext: validate, then apply.")
+    if caddy_bin:
+        print(f"  Native Caddy (binary {caddy_bin}) — a hot reload, zero downtime:")
+        print(f"    {caddy_bin} validate --config {caddyfile} --adapter caddyfile")
+        print(f"    {caddy_bin} reload   --config {caddyfile} --adapter caddyfile")
+        print("  (Never `docker exec caddy …` here: on this layout that is the stopped rollback container.)")
+        return
+    print("  Native Caddy: <caddy-binary> validate --config <caddyfile> --adapter caddyfile, then `reload` likewise.")
+    print("  Container Caddy: validate with the RUNNING image, then force-recreate")
+    print("  (NOT `caddy reload` — Docker Desktop's bind mount serves a stale copy):")
+    print("    docker run --rm -v <caddyfile>:/etc/caddy/Caddyfile:ro <caddy-image> \\")
+    print("      caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile")
+    print("    docker compose -f <caddy-compose-dir>/docker-compose.yml up -d --force-recreate")
 
 
 if __name__ == "__main__":
