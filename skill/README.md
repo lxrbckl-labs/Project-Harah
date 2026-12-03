@@ -20,11 +20,11 @@ in git history.
 
 | | dir | runner | cadence |
 |---|---|---|---|
-| 1 Sweep | `grooming/` | `groom.sh` (`--dry-run`) | daily 4:30am, escalated by `alerts/` |
+| 1 Sweep | `grooming/` | `groom.sh` (`--dry-run`) | daily 4:30am (once a day, Alex 2026-12-03; no escalation) |
 | 2 Resolve | `resolver/` | `resolve.sh` → `claude -p prompt.md` (`--dry-run`) | daily 5:30am (`resolver/set-cadence.sh`: 6h / 12h) |
 | 3 Prove | `prove/` | `prove.sh` → `prove.py` (`--force`, `--repo`, `--dry-run`) | every 10 min, acts on image change |
 
-Supporting: `alerts/` (sensor, every 6h, read-only), `watchdog/` + `incident/`
+Supporting: `alerts/` (sensor, once a day, read-only), `watchdog/` + `incident/`
 (serving? confirm → restart → escalate), `deploy-check/` (`verify.py <owner/repo>` and
 `targets.json`, the measured repo → container → URL → checks map),
 `publish/` (hand-run by Alex only; not scheduled), `app/` (the

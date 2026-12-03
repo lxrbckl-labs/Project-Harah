@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the harah alert-watch launchd job (every 6h). Run on the MINI.
+# Install the harah alert-watch launchd job (once a day). Run on the MINI.
 # Self-locating: the plist points at alerts.sh beside THIS script, so it works
 # from any checkout of Project-Harah (re-run me after moving the checkout).
 set -euo pipefail
@@ -14,7 +14,7 @@ cat > "$PLIST" <<EOF
     <string>/bin/bash</string>
     <string>$HERE/alerts.sh</string>
   </array>
-  <key>StartInterval</key><integer>21600</integer>
+  <key>StartInterval</key><integer>86400</integer>
   <key>RunAtLoad</key><true/>
   <key>StandardOutPath</key><string>$HOME/Library/Logs/harah-alerts.log</string>
   <key>StandardErrorPath</key><string>$HOME/Library/Logs/harah-alerts.log</string>
@@ -22,4 +22,4 @@ cat > "$PLIST" <<EOF
 EOF
 launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-launchctl list | grep harah-alerts && echo "✓ harah alert watch installed (every 6h)"
+launchctl list | grep harah-alerts && echo "✓ harah alert watch installed (once a day)"

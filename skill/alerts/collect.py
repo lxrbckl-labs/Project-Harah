@@ -28,8 +28,8 @@ OWNERS_USER = ["lxRbckl"]
 
 SEVERITIES = ["critical", "high", "medium", "low"]
 
-# Cadence tiers: worst open severity -> how often grooming should run.
-# Escalating means fixes land sooner, NOT that more things become mergeable.
+# Severity tiers, kept in the state file for the record. They no longer drive
+# grooming's schedule (once a day, Alex 2026-12-03).
 TIER_BASELINE = ("baseline", None, "no critical or high alerts open")
 TIER_HIGH = ("high", 43200, "high-severity alerts open")
 TIER_CRITICAL = ("critical", 21600, "critical alerts open")
@@ -186,19 +186,11 @@ def main() -> int:
     for e in errors:
         print(f"  ERROR {e}")
 
-    # Hand the cadence decision to grooming (idempotent; no-op if unchanged).
-    setter = Path(__file__).resolve().parent.parent / "grooming" / "set-cadence.sh"
-    if setter.exists():
-        mode = "baseline" if interval is None else str(interval)
-        r = subprocess.run(["bash", str(setter), mode, why],
-                           capture_output=True, text=True)
-        out = (r.stdout or "").strip()
-        if out:
-            print(out)
-        if r.returncode != 0:
-            print(f"  ERROR set-cadence failed: {(r.stderr or '').strip()[:160]}")
-    else:
-        print(f"  ERROR set-cadence.sh not found at {setter}")
+    # The cadence decision is recorded in the state file for the record only. Alex,
+    # 2026-12-03: Harah checks for updates once a day, full stop; the alerts sensor no
+    # longer speeds grooming up when critical or high alerts are open (the open
+    # criticals were ghosts no PR could close, and the escalation fought his setting).
+    # grooming/set-cadence.sh baseline is the schedule; only Alex changes it.
     return 0
 
 
