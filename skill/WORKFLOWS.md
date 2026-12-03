@@ -82,13 +82,14 @@ routine a `--dry-run` and use it before the first live pass.
 
 ### Check security alerts / why grooming's schedule changed
 ```sh
-tail -20 ~/Library/Logs/harah-alerts.log        # last pass + any cadence change
+tail -20 ~/Library/Logs/harah-alerts.log        # last pass
 cat ~/.harah/grooming-cadence                   # baseline | seconds
 bash skill/alerts/alerts.sh                     # force a pass now (read-only)
-bash skill/grooming/set-cadence.sh baseline     # manually return to daily 04:30
+bash skill/grooming/set-cadence.sh baseline     # the schedule: daily 04:30 (resolver: daily 05:30)
 ```
-The same state is in `~/.harah/alerts-state.json`. Escalated cadence only makes
-grooming run sooner — see `grooming/POLICY.md`, "Cadence is not authority".
+The same state is in `~/.harah/alerts-state.json`. Since 2026-12-03 the sensor no longer
+changes grooming's schedule: Harah checks for updates once a day (Alex's word), and the
+mentions listener stays at five minutes.
 
 ### Ship a change
 Commit **and push** — the repo
