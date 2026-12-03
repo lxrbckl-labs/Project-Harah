@@ -1,5 +1,26 @@
 # Open items (measured, dated; re-measure before acting)
 
+**2026-11-28, Caddy moved out of Docker (mini):**
+
+- ✅ **Caddy runs natively since 2026-11-28** (LaunchAgent `com.lxrbckl.caddy`,
+  `~/.caddy/bin/caddy` v2.11.9 + caddy-ratelimit; SERVER.md *Caddy runs
+  natively*, procedures in WORKFLOWS.md). Reason: Docker Desktop showed every
+  client as the bridge gateway, so the 2026-11-26 login rate limits were one
+  bucket for the whole internet. Verified 18:50 CST: real client addresses in
+  `~/.caddy/access.log`, 429 on the ninth bad login from one address. The
+  container `caddy` is stopped (restart policy `no`) and is the rollback
+  (`bash ~/.caddy/stage/rollback.sh`, Alex's call).
+- 🟡 **Follow-ups from the cutover.** (a) The `(accesslog)` comment in
+  `~/caddyfile` still says the log is "inside the caddy_data volume" and names
+  `~/homelab-tools/caddy-traffic.py`, a path that does not exist; the tool is
+  this repo's `tools/caddy-traffic.py`. Comment only — fix it on the next
+  validated edit. (b) The `caddy_default` subnet pin (2026-11-26 item below)
+  now matters only for the rollback container. (c) Access-log history before
+  the cutover is in the `caddy_data` volume; `~/.caddy/access.log` began at the
+  cutover. (d) `~/.caddy/stage/` holds the cutover artifacts (Caddyfile diff,
+  plist, `cutover.sh`, `rollback.sh`); keep them until Alex closes the rollback
+  window.
+
 **2026-11-26, gateway IPv6 and Pi-hole (mini):**
 
 - ✅ **`gateway.py ipv6lan dhcpv6 off` does not stick on the BGW320 — MOOT since the Pi-hole's removal (2026-11-26):** the IPv6 bypass only mattered for ad blocking. Kept for the record. Alex's word 2026-11-26 02:41 ("turn it off"), so dual-stack devices stop being handed the gateway (`2600:1700:181f:210::1`) as IPv6 resolver and bypassing the Pi-hole. Two attempts: 02:41:59 the POST was accepted (page showed `dhcpv6 = off`) and had reverted to `on` by 02:43:03; 02:44 the POST was accepted again, held through +45 s of re-reads, and had reverted by 02:58:02. `ipv6lan` and `dhcpv6pd` stayed `on` both times; the form is three selects plus nonce and Save, no hidden fields, no error text. The page itself says DHCPv6 "configuration details are configured by your service provider", so the likely cause is the provider-managed config (or a PD-requires-DHCPv6 rule) restoring it. Not retried further. **Alex's decision 2026-11-26 03:0x: leave IPv6 as is** (accept the bypass). Untried alternatives, for the record: `dhcpv6` and `dhcpv6pd` off together, or `ipv6lan off` (every hosted name is IPv4-only, A records on 99.109.232.114, no AAAA, so nothing hosted would break). Do not re-attempt without his word. Measured: the mini's own DHCPv6 lease (`::46`, DNS `::1`) was still being renewed at 02:58.
