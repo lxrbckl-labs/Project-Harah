@@ -25,12 +25,15 @@
   "image": "lxrbckl/resume:main",
   "containers": [
    "resume-app-1",
-   "resume-backup-1"
+   "resume-backup-1",
+   "resume-hannah-app-1",
+   "resume-hannah-backup-1"
   ],
   "urls": [
-   "https://resume.lxrbckl.com"
+   "https://resume.lxrbckl.com",
+   "https://resume.hannahporras.app"
   ],
-  "notes": "Resume (Alex's own app, replaces Reactive Resume 2026-12-05). Compose dir ~/lxrbckl-dev/Project-Resume (deploy/docker-compose.yml, env deploy/.env), app on 127.0.0.1:8190 -> native Caddy resume.lxrbckl.com with rate_limit on /api/auth/login (8/1m per client). backup sidecar snapshots SQLite to /Volumes/NVME1/resume-backups and /Volumes/NVME2/resume-backups once a day; both containers carry the Watchtower label.",
+  "notes": "Resume (Alex's own app, replaces Reactive Resume 2026-12-05). Compose dir ~/lxrbckl-dev/Project-Resume (deploy/docker-compose.yml, env deploy/.env), app on 127.0.0.1:8190 -> native Caddy resume.lxrbckl.com with rate_limit on /api/auth/login (8/1m per client). backup sidecar snapshots SQLite to /Volumes/NVME1/resume-backups and /Volumes/NVME2/resume-backups once a day; both containers carry the Watchtower label. SECOND INSTANCE (2026-12-05): project resume-hannah, same image and compose file with deploy/.env.hannah, containers resume-hannah-app-1 / resume-hannah-backup-1, app on 127.0.0.1:8191 -> resume.hannahporras.app (own rate_limit zone resume_hannah_auth), backups in /Volumes/NVME1/resume-hannah-backups and /Volumes/NVME2/resume-hannah-backups, volume resume-hannah_resume-data. Starts empty, not seeded.",
   "checks": [
    {
     "name": "healthz",
@@ -40,6 +43,17 @@
    {
     "name": "app shell",
     "url": "https://resume.lxrbckl.com/",
+    "status": 200,
+    "contains": "<div id=\"root\">"
+   },
+   {
+    "name": "hannah instance healthz",
+    "url": "https://resume.hannahporras.app/healthz",
+    "status": 200
+   },
+   {
+    "name": "hannah instance app shell",
+    "url": "https://resume.hannahporras.app/",
     "status": 200,
     "contains": "<div id=\"root\">"
    }
