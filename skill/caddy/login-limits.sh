@@ -16,7 +16,7 @@ known() {
     ds.lxrbckl.com)            echo "LOGIN endpoint unconfirmed (site redirects / to a login page)" ;;
     notes.hannahporras.app)    echo "LOGIN endpoint unconfirmed (has a sign-in)" ;;
     lucidindex.lxrbckl.com)    echo "LOGIN endpoint unconfirmed (forum accounts)" ;;
-    resume.lxrbckl.com)        echo "none (static)" ;;
+    resume.lxrbckl.com)        echo "/api/auth/login" ;;
     sawyer.showalter.business) echo "none (static)" ;;
     relay.hivedeck.app|relay-b.hivedeck.app) echo "none (relay; its own token auth)" ;;
     lxrbckl.com)               echo "none (redirect/static)" ;;
