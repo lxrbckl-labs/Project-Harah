@@ -109,14 +109,14 @@
   ]
  },
  "lxrbckl-labs/Project-Portfolio": {
-  "image": "lxrbckl/project-fenaverat:v5",
+  "image": "lxrbckl/project-portfolio:v5",
   "containers": [
-   "fenaverat"
+   "portfolio"
   ],
   "urls": [
    "https://lxrbckl.com"
   ],
-  "notes": "Repo renamed from Project-Fenaverat on 2026-12-23; the V5 image, container and compose dir keep the old name. Default branch is V5, not main; image tag v5. Compose dir ~/docker-bare-run/fenaverat, port 127.0.0.1:8048 -> Caddy lxrbckl.com. Added 2026-11-08.",
+  "notes": "Was Project-Fenaverat until 2026-12-23, when the repo, image, container and compose dir were all renamed. Default branch is V5, not main; image tag v5. Compose dir ~/docker-bare-run/portfolio, port 127.0.0.1:8048 -> Caddy lxrbckl.com. lxrbckl/project-portfolio:v5 is a local retag on the mini until the first publish under the new name. Added 2026-11-08.",
   "checks": [
    {
     "name": "home",
