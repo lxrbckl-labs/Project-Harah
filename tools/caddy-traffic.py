@@ -2,22 +2,31 @@
 """
 caddy-traffic.py — snapshot of network traffic through the homelab Caddy proxy.
 
-Reads Caddy's JSON access log (/data/access.log inside the caddy container,
-enabled via the (accesslog) snippet in ~/caddyfile), windows it to the last N
-minutes, and prints a report: request volume, throughput, status-code mix,
-per-site breakdown, top client IPs, and rate-limit (429) activity.
+Reads Caddy's JSON access log (enabled via the (accesslog) snippet in
+~/caddyfile), windows it to the last N minutes, and prints a report: request
+volume, throughput, status-code mix, per-site breakdown, top client IPs, and
+rate-limit (429) activity.
 
 Examples
     ./caddy-traffic.py                 # last 5 minutes, one report
     ./caddy-traffic.py -n 15           # last 15 minutes
     ./caddy-traffic.py -n 10 --watch   # re-run every 10 minutes
     ./caddy-traffic.py -n 60 --json    # machine-readable (for other tools)
+    ./caddy-traffic.py --container caddy --logpath /data/access.log   # container Caddy
 
-Data source: `docker exec <container> cat <logpath>`. No extra mounts needed;
-the log lives in the existing caddy_data volume.
+Data source, in order of preference:
+  1. --logfile PATH (or $CADDY_LOGFILE): a host file — Caddy running natively.
+     Default ~/.caddy/access.log when that file exists (the Mac mini since
+     2026-11-28, LaunchAgent com.lxrbckl.caddy).
+  2. --container NAME + --logpath: `docker exec <container> cat <logpath>` —
+     Caddy running as a container, log in its caddy_data volume. Used when no
+     log file is found or --container is given explicitly.
+Client IPs are only meaningful from a native Caddy: behind Docker Desktop every
+client is logged as the bridge gateway.
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -32,6 +41,31 @@ def human_bytes(n):
             return f"{n:.1f} {unit}" if unit != "B" else f"{int(n)} B"
         n /= 1024.0
     return f"{n:.1f} PiB"
+
+
+DEFAULT_LOGFILE = os.path.expanduser("~/.caddy/access.log")
+
+
+def resolve_logfile(arg):
+    """Host log file to read, or None to fall back to the container path."""
+    if arg:
+        return os.path.expanduser(arg)
+    env = os.environ.get("CADDY_LOGFILE")
+    if env:
+        return os.path.expanduser(env)
+    return DEFAULT_LOGFILE if os.path.exists(DEFAULT_LOGFILE) else None
+
+
+def read_logfile(path):
+    """Return raw access-log text from a file on this host (native Caddy)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except FileNotFoundError:
+        sys.exit(f"error: {path} not found — is access logging enabled in the Caddyfile "
+                 f"(`output file {path}`) and has any traffic hit it yet?")
+    except OSError as e:
+        sys.exit(f"error reading {path}: {e}")
 
 
 def read_log(container, logpath):
@@ -201,7 +235,10 @@ def render_json(stats, minutes):
 
 def run_once(args):
     cutoff = time.time() - args.minutes * 60
-    text = read_log(args.container, args.logpath)
+    if args.container_given or args.logfile is None:
+        text = read_log(args.container, args.logpath)
+    else:
+        text = read_logfile(args.logfile)
     stats = collect(text, cutoff)
     if args.json:
         print(render_json(stats, args.minutes))
@@ -217,10 +254,18 @@ def main():
                     help="loop forever, re-running every --minutes")
     ap.add_argument("--json", action="store_true", help="emit JSON instead of a table")
     ap.add_argument("--top", type=int, default=5, help="rows for top IPs/offenders (default 5)")
-    ap.add_argument("--container", default="caddy", help="caddy container name (default caddy)")
+    ap.add_argument("--logfile", default=None,
+                    help="host path of the access log (native Caddy); default $CADDY_LOGFILE, "
+                         f"else {DEFAULT_LOGFILE} when it exists")
+    ap.add_argument("--container", default=None,
+                    help="caddy container name — read the log with `docker exec` instead of a host file "
+                         "(default: only when no host log file is found; then `caddy`)")
     ap.add_argument("--logpath", default="/data/access.log",
-                    help="access log path inside the container")
+                    help="access log path inside the container (with --container)")
     args = ap.parse_args()
+    args.container_given = args.container is not None
+    args.container = args.container or os.environ.get("CADDY_CONTAINER") or "caddy"
+    args.logfile = resolve_logfile(args.logfile)
 
     if not args.watch:
         run_once(args)

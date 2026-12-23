@@ -7,6 +7,14 @@ IPs, and services.
 
 > Works on any Docker host. Notes call out where **Docker Desktop (macOS/Windows)**
 > differs from a native **Linux** Docker host.
+>
+> **Docker Desktop users, read this first.** Docker Desktop NATs every
+> published-port connection, so a containerized Caddy sees the bridge gateway as
+> the client for the whole internet. Automatic HTTPS and routing work fine;
+> **per-IP rate limiting and the client IPs in the access log do not** — every
+> client shares one rate-limit bucket. On a Mac or Windows host run Caddy
+> natively instead: see [Alternative: native Caddy on macOS](#alternative-native-caddy-on-macos-no-docker)
+> at the end. The Docker setup below is right for a Linux host.
 
 ---
 
@@ -227,6 +235,70 @@ docker exec caddy tail -n 3 /data/access.log
   registry, so auto-updaters skip it — it won't silently revert to stock. Rebuild
   manually with `docker compose up -d --build` when you want plugin/Caddy updates.
 - **Back up** the `caddy_data` volume and your `Caddyfile`.
+
+---
+
+## Alternative: native Caddy on macOS (no Docker)
+
+Same Caddyfile, no container. Caddy terminates TLS on the host, so it sees real
+client IPs and the rate limits mean what they say. macOS lets an unprivileged
+user bind ports 80 and 443, so no root is needed.
+
+1. **Build the binary with the plugin** (needs Go: `brew install go xcaddy`):
+   ```sh
+   mkdir -p ~/.caddy/bin && cd ~/.caddy/bin
+   xcaddy build --with github.com/mholt/caddy-ratelimit --output caddy
+   ./caddy version && ./caddy list-modules | grep rate_limit
+   ```
+2. **Adjust the Caddyfile.** Upstreams on the same machine become
+   `127.0.0.1:<port>` (not `host.docker.internal`), and the log path becomes a
+   host path, e.g. `output file /Users/<you>/.caddy/access.log`.
+3. **Validate**, then install a LaunchAgent so Caddy starts at login, restarts on
+   failure, and keeps its certs under a path you control. Save as
+   `~/Library/LaunchAgents/com.example.caddy.plist`:
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+   <plist version="1.0"><dict>
+     <key>Label</key><string>com.example.caddy</string>
+     <key>ProgramArguments</key><array>
+       <string>/Users/YOU/.caddy/bin/caddy</string>
+       <string>run</string>
+       <string>--config</string><string>/Users/YOU/Caddyfile</string>
+       <string>--adapter</string><string>caddyfile</string>
+     </array>
+     <key>EnvironmentVariables</key><dict>
+       <key>HOME</key><string>/Users/YOU</string>
+       <key>XDG_DATA_HOME</key><string>/Users/YOU/.caddy/data</string>     <!-- certs + ACME account -->
+       <key>XDG_CONFIG_HOME</key><string>/Users/YOU/.caddy/config</string>
+     </dict>
+     <key>WorkingDirectory</key><string>/Users/YOU/.caddy</string>
+     <key>StandardOutPath</key><string>/Users/YOU/.caddy/caddy.log</string>
+     <key>StandardErrorPath</key><string>/Users/YOU/.caddy/caddy.log</string>
+     <key>RunAtLoad</key><true/>
+     <key>KeepAlive</key><true/>
+     <key>ProcessType</key><string>Standard</string>
+   </dict></plist>
+   ```
+   ```sh
+   ~/.caddy/bin/caddy validate --config ~/Caddyfile --adapter caddyfile
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.caddy.plist
+   tail -f ~/.caddy/caddy.log            # watch it obtain certificates
+   ```
+   `ProcessType Standard` matters: the default `Background` type is throttled and
+   makes a proxy sluggish. Keep `XDG_DATA_HOME` stable or Caddy re-requests certs.
+4. **Apply changes later** with a hot reload (zero downtime, no inode gotcha):
+   ```sh
+   ~/.caddy/bin/caddy validate --config ~/Caddyfile --adapter caddyfile
+   ~/.caddy/bin/caddy reload   --config ~/Caddyfile --adapter caddyfile
+   ```
+5. **Verify the rate limit now works per client:** the login-POST loop above from
+   one machine returns 429 after the eighth try, and `tail -n1 ~/.caddy/access.log`
+   shows that machine's real address under `request.remote_ip`.
+
+Moving from the container? Stop it with `docker stop caddy && docker update
+--restart=no caddy` and keep it as the rollback until the native one has renewed
+a certificate on its own.
 
 That's the whole setup. Ping me if your friend gets stuck on cert issuance — 99% of
 the time it's DNS not pointing at the box yet, or port 80/443 not forwarded.

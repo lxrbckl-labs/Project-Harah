@@ -24,7 +24,9 @@ container with no healthcheck. Recognising one saves an hour.
 ## 2. Find out what is actually wrong
 
 The diagnosis below was already collected; start from it, don't repeat it.
-Then go further: `docker logs`, `docker inspect`, the Caddy access log,
+Then go further: `docker logs`, `docker inspect`, the Caddy access log
+(`~/.caddy/access.log`; Caddy's own log is `~/.caddy/caddy.log` — Caddy is a
+native LaunchAgent, `com.lxrbckl.caddy`, not a container),
 `skill/deploy-check/verify.py {{REPO}}`, disk, memory, whether a recent image
 roll matches the failure time.
 
@@ -36,8 +38,11 @@ what the automated rung already tried. You are here because that wasn't enough.
 Allowed, in rough order of preference:
 - `docker start` / `stop` / `restart` a **stateless** container.
 - Fix a config file you can validate first — e.g. `~/caddyfile` via the
-  WORKFLOWS.md procedure (back it up, `caddy validate` against the **custom**
-  `caddy-ratelimit` image, then apply). Never apply an unvalidated Caddyfile.
+  WORKFLOWS.md procedure (back it up, `~/.caddy/bin/caddy validate --config
+  ~/caddyfile --adapter caddyfile`, then the same binary's `reload`). Never
+  apply an unvalidated Caddyfile. Caddy runs natively since 2026-11-28:
+  `docker exec caddy` reaches the stopped rollback container, not the proxy,
+  and starting that container is a rollback, which is Alex's call.
 - Free disk if that is the cause, using only the safe prunes in the docker-gc
   pattern (`image`/`builder`/`container` prune). **Never `docker volume prune`.**
 - Re-deploy a stack from its existing compose file if the container is missing.
