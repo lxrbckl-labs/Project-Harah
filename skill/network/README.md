@@ -73,6 +73,15 @@ enabled"; any prior request fixes it. Login posts `nonce`, blank `password`,
 `hashpassword = md5(code + nonce)`, `Continue`, exactly as the page's own
 `hashpwd()` does. TLS is self-signed.
 
+NAT/Gaming (`apphosting.ha`, title "NAT/Gaming"): a service that a device
+hosts is **dropped from the `service` dropdown** while the rule exists, so the
+"Hosted Applications" table (service, `TCP/UDP: <port>`, device name, a
+`Remove_<n>` button) is the only place a live rule shows; the `device`
+dropdown keeps a device that has rules. `gateway.py pinhole` reads the table
+first for that reason (2026-12-29: `--remove` of an in-use service used to
+answer "not a predefined service"). `gateway-selftest.py` holds the rule,
+offline, on synthetic pages: `python3 skill/network/gateway-selftest.py`.
+
 ## What devices are doing, not just who is here (parked 2026-10-25; step 1 done 2026-11-12)
 
 The gateway reports presence only: who joined, who left, who moved. It keeps

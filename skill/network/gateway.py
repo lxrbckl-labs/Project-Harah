@@ -410,15 +410,50 @@ def _hosted(page: str) -> list[dict]:
     return out
 
 
+def _names_device(cell: str, mac: str, labels: list[str]) -> bool:
+    """Does this table cell name the device: its MAC, or one of its labels (name
+    or address) as a whole word, so `pi-zero-1` is not found in `pi-zero-10`
+    nor `.24` in `.240`. A blank label names nothing."""
+    low = cell.lower()
+    if mac in low:
+        return True
+    return any(re.search(r"(?<![\w.-])" + re.escape(l.lower()) + r"(?![\w-])", low) for l in labels if l.strip())
+
+
+def _device_labels(mac: str, devs: dict[str, str]) -> list[str]:
+    """What the Hosted Applications table may call this device. First the label
+    from apphosting.ha's own device dropdown; when the MAC is not listed there,
+    or is listed with no text, the name and address from devices.ha (open on
+    the LAN, no login)."""
+    labels = [devs[mac]] if devs.get(mac, "").strip() else []
+    if not labels:
+        try:
+            d = next((d for d in devices() if d["mac"] == mac), None)
+        except Exception as e:  # the fallback must not turn a readable answer into a traceback
+            print(f"devices.ha did not answer ({type(e).__name__}); matching {mac} by MAC only")
+            d = None
+        if d:
+            labels = [x for x in (d.get("name", ""), d.get("ip", "")) if x.strip()]
+    return labels
+
+
 def pinhole(mac: str | None, service: str | None, remove: bool = False, dry: bool = False, list_only: bool = False) -> int:
     """Firewall pinhole on the BGW320 (Firewall > NAT/Gaming, apphosting.ha).
     The gateway's own flow, verified 2026-11-02: the page carries a <select
     name="service"> of ~150 predefined services (HTTP is 80-80 TCP/UDP, HTTPS
     443-443 TCP/UDP; custom ones are defined on services.ha) and a <select
     name="device"> keyed by MAC; POST service + device with Add. Each row of
-    the resulting "Hosted Applications" table carries a Remove_<n> button whose
-    name is posted back to remove the rule. Port-80 services trigger a Warning
-    interstitial (apphostwarn.ha) that this confirms."""
+    the resulting "Hosted Applications" table (service, ports, device name)
+    carries a Remove_<n> button whose name is posted back to remove the rule. Port-80 services trigger a Warning
+    interstitial (apphostwarn.ha) that this confirms.
+
+    The table is the truth for what is forwarded, and it is read FIRST: a
+    service in use is dropped from the service dropdown (seen 2026-12-29: SMTP
+    was forwarded and `--remove` answered "not a predefined service"), so a
+    removal and "already there" are decided from the rows alone. The two
+    dropdowns gate only a real Add. The device dropdown does keep a device that
+    has rules (checked the same day), so its label is what the row is matched
+    on; devices.ha is the fallback if a firmware ever drops it."""
     if not login():
         return 1
     page = get("apphosting.ha")
@@ -433,35 +468,57 @@ def pinhole(mac: str | None, service: str | None, remove: bool = False, dry: boo
     nonce = _nonce(page)
     svc_sel = re.search(r'<select[^>]*name="service"[^>]*>(.*?)</select>', page, re.S)
     dev_sel = re.search(r'<select[^>]*name="device"[^>]*>(.*?)</select>', page, re.S)
-    if not (nonce and svc_sel and dev_sel):
+    before = _hosted(page)
+    # An Add needs the whole form. A removal needs the nonce and the table; the
+    # form or a row proves this is the NAT/Gaming page and not some other one.
+    if not nonce or not ((svc_sel and dev_sel) or (remove and (svc_sel or dev_sel or before))):
         print("apphosting.ha did not render the service/device form; not posting. Title:",
               (re.search(r"<title>(.*?)</title>", page, re.S) or [None, "?"])[1])
         return 1
-    services = dict(re.findall(r'<option[^>]*value="([^"]+)"[^>]*>(.*?)</option>', svc_sel.group(1), re.S))
-    devs = {k.lower(): strip_tags(v) for k, v in re.findall(r'<option[^>]*value="([^"]+)"[^>]*>(.*?)</option>', dev_sel.group(1), re.S)}
-    if service not in services:
-        near = [k for k in services if service.lower() in k.lower()]
-        print(f"{service!r} is not a predefined service on the gateway. Close matches: {near or 'none'}; define it on services.ha first.")
-        return 1
-    if mac not in devs:
-        print(f"{mac} is not in the gateway's device list; known: {sorted(devs)}")
-        return 1
-    before = _hosted(page)
-    have = [r for r in before if r["cells"] and r["cells"][0] == service and any(mac in c.lower() or devs[mac] in c for c in r["cells"])]
+    opts = r'<option[^>]*value="([^"]+)"[^>]*>(.*?)</option>'
+    services = dict(re.findall(opts, svc_sel.group(1), re.S)) if svc_sel else {}
+    devs = {k.lower(): strip_tags(v) for k, v in re.findall(opts, dev_sel.group(1), re.S)} if dev_sel else {}
+    labels = _device_labels(mac, devs)
+    who = f"{labels[0]} ({mac})" if labels else mac
+
+    def held(rows: list[dict]) -> list[dict]:
+        return [r for r in rows if r["cells"][0] == service]
+
+    def ours(rows: list[dict]) -> list[dict]:
+        return [r for r in held(rows) if any(_names_device(c, mac, labels) for c in r["cells"])]
+
+    def show(rows: list[dict]) -> list[str]:
+        return [" | ".join(r["cells"]) for r in rows]
+
+    have = ours(before)
     if remove:
         if not have:
-            print(f"no rule {service} -> {devs[mac]} ({mac}) to remove")
+            if held(before):
+                print(f"{service} is forwarded, but not to {who}: {show(held(before))}; not removing")
+            else:
+                print(f"no rule {service} -> {who} to remove")
             return 1
-        print(f"remove: {service} -> {devs[mac]} ({mac})")
+        print(f"remove: {service} -> {who}")
         if dry:
             print("dry run: not removing")
             return 0
         get("apphosting.ha", {"nonce": nonce, have[0]["delete"]: "Delete"})
     else:
         if have:
-            print(f"already there: {service} -> {devs[mac]} ({mac})")
+            print(f"already there: {service} -> {who}")
             return 0
-        print(f"add: {service} -> {devs[mac]} ({mac})")
+        if service not in services:
+            if held(before):
+                print(f"{service} is already forwarded to another device: {show(held(before))}; "
+                      f"the gateway no longer offers it, remove that rule first.")
+                return 1
+            near = [k for k in services if service.lower() in k.lower()]
+            print(f"{service!r} is not a predefined service on the gateway. Close matches: {near or 'none'}; define it on services.ha first.")
+            return 1
+        if mac not in devs:
+            print(f"{mac} is not in the gateway's device list; known: {sorted(devs)}")
+            return 1
+        print(f"add: {service} -> {who}")
         if dry:
             print("dry run: not adding")
             return 0
@@ -475,8 +532,8 @@ def pinhole(mac: str | None, service: str | None, remove: bool = False, dry: boo
             print("gateway asked to confirm (U-verse TV warning); confirming")
             get("apphostwarn.ha", {"nonce": wn, "Confirm": "Confirm"})
     after = _hosted(get("apphosting.ha"))
-    now = [r for r in after if r["cells"] and r["cells"][0] == service and any(mac in c.lower() or devs[mac] in c for c in r["cells"])]
-    print("gateway now shows:", [" | ".join(r["cells"]) for r in after] or "no hosted applications")
+    now = ours(after)
+    print("gateway now shows:", show(after) or "no hosted applications")
     ok = (not now) if remove else bool(now)
     print("saved" if ok else "WARNING: the table does not show the change; check the UI")
     return 0 if ok else 1
